@@ -63,8 +63,8 @@ separate concern from managing this one.)
 ```bash
 pnpm install                                   # deps (run in each worktree first)
 pnpm run build                                 # tsup → dist (ESM + d.ts)
-pnpm run typecheck                             # tsc --noEmit
-pnpm run lint                                  # eslint (incl. max-lines caps)
+pnpm run typecheck                             # tsc --noEmit (src + eslint-rules)
+pnpm run lint                                  # eslint (incl. max-lines caps); Node >= 22.18
 pnpm run format:check                          # prettier --check
 pnpm run test                                  # vitest
 node dist/bin/repo-hygiene.js --check          # run this repo's own hygiene checks
@@ -85,8 +85,9 @@ the mechanical ones as errors, so they are listed here only by name:
 - **Bins stay bare** (`local/bare-bin`): a file under `src/bin/` calls `run()`
   unconditionally and exports nothing; the rule's doc comment explains the
   symlink failure behind it (#67).
-- **Checks** shell out only through `boundedRun` and read only through
-  `ctx.files` (`no-restricted-imports`); `src/types.ts` stays type-only.
+- **Checks** shell out only through `boundedRun`, and import no `fs` read API
+  (they read through `ctx.files`; the file-caps baseline loader is the commented
+  exception); `src/types.ts` stays type-only.
 - **File caps:** `max-lines` 480 (src) / 720 (tests); non-TS files are capped by
   the `file-caps` check per [`.repo-hygiene.yml`](.repo-hygiene.yml).
 - **Pins:** dependencies at full `major.minor.patch` (keep the `^`), and every

@@ -85,6 +85,9 @@ function argvScriptPath(node: TSESTree.Node, sourceCode: SourceCode): TSESTree.N
  * ban the guard and the exports, but not require the `run()` call, and a rule
  * gives each case its own message. `await run();` and `run().catch(…)` are
  * reported too: the wrapper's shape is fixed so a reviewer can trust it at a glance.
+ * `test/bin/repo-hygiene.entrypoint.test.ts` runs one bin through a symlink; this
+ * rule covers every bin statically. It catches the usual `argv[1]` spellings, not
+ * every one (`const [, script] = process.argv`); `import.meta` is the main catch.
  */
 export const bareBin = createRule({
   name: 'bare-bin',
@@ -98,7 +101,8 @@ export const bareBin = createRule({
         'A bin must not read {{what}}: an entrypoint guard built on it exits 0 under a node_modules/.bin symlink (#67). Call run() unconditionally.',
       export:
         'A bin exports nothing. Move what tests or callers need into a library module (like src/cli.ts).',
-      missingRun: 'A bin calls `void run();` unconditionally, as a top-level statement.',
+      missingRun:
+        'A bin calls `void run();` (or `run();`) unconditionally, as a top-level statement.',
     },
     schema: [],
   },

@@ -38,9 +38,9 @@ const STYLE_RULES = {
 };
 
 // "Prefer async/await over .then() chains", "No IIFEs", "Named exports only —
-// no default exports", and unions over `enum`. Core `no-restricted-syntax` selectors, so there is no
-// plugin-compat risk. Config files are globally ignored, so tsup / eslint /
-// vitest configs keep their required default export.
+// no default exports", and unions over `enum`. Core `no-restricted-syntax`
+// selectors, so there is no plugin-compat risk. Config files are globally
+// ignored, so tsup / eslint / vitest configs keep their required default export.
 const RESTRICTED_SYNTAX = [
   {
     selector: "CallExpression[callee.property.name='then']",
@@ -58,7 +58,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector: 'TSEnumDeclaration',
     message:
-      'Use a string union or an `as const` array, not an enum. An internal-only set never serialized raw may disable this with a reason.',
+      'Use a string union or an `as const` array, not an enum. An internal-only set never serialized raw may disable this with a reason (AGENTS.md).',
   },
 ];
 
@@ -79,7 +79,14 @@ const FS_READS = [
     message: FS_READ_MESSAGE,
   })),
 ];
-// A dynamic `import('node:fs')` would sidestep no-restricted-imports.
+// A dynamic `import()` would sidestep no-restricted-imports.
+const SRC_RESTRICTED_SYNTAX = [
+  ...RESTRICTED_SYNTAX,
+  {
+    selector: 'ImportExpression[source.value=/^(node:)?child_process$/]',
+    message: CHILD_PROCESS.message,
+  },
+];
 const FS_DYNAMIC_IMPORT = {
   selector: 'ImportExpression[source.value=/^(node:)?fs($|\\u002F)/]',
   message: FS_READ_MESSAGE,
@@ -129,7 +136,7 @@ export default [
       'max-lines': ['error', { max: 480, skipBlankLines: false, skipComments: false }],
       'import/no-cycle': ['error', { maxDepth: 1 }],
       ...STYLE_RULES,
-      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
+      'no-restricted-syntax': ['error', ...SRC_RESTRICTED_SYNTAX],
       'no-restricted-imports': [
         'error',
         { paths: [CHILD_PROCESS, { ...CHILD_PROCESS, name: 'child_process' }] },
@@ -143,7 +150,7 @@ export default [
         'error',
         { paths: [CHILD_PROCESS, { ...CHILD_PROCESS, name: 'child_process' }, ...FS_READS] },
       ],
-      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX, FS_DYNAMIC_IMPORT],
+      'no-restricted-syntax': ['error', ...SRC_RESTRICTED_SYNTAX, FS_DYNAMIC_IMPORT],
     },
   },
   {
@@ -165,7 +172,7 @@ export default [
   {
     files: ['src/types.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX, ...TYPES_ONLY_SYNTAX],
+      'no-restricted-syntax': ['error', ...SRC_RESTRICTED_SYNTAX, ...TYPES_ONLY_SYNTAX],
     },
   },
   {
