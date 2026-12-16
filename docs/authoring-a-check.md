@@ -90,7 +90,9 @@ it). Reach for those instead of a fresh `git` call.
 If a check must shell out for something discovery does not cover, use `boundedRun`
 from `src/lib/bounded-subprocess.js` (a hard-timeout wrapper that kills the whole
 process group) — never `child_process` directly. Routing every subprocess through
-`boundedRun` is also what makes checks testable (step 5).
+`boundedRun` is also what makes checks testable (step 5). ESLint's
+`no-restricted-imports` enforces both rules: `child_process` anywhere in `src/`
+but that wrapper, and `readFile` / `readFileSync` under `src/checks/`.
 
 ## 3. Register it (`src/registry.ts`)
 

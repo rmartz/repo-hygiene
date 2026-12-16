@@ -3,13 +3,8 @@
 // only invokes it and maps the result onto the process exit code. See
 // ../cli.ts for the usage summary and argument handling.
 //
-// This module deliberately has NO entrypoint guard. A guard comparing
-// `import.meta.url` to `process.argv[1]` looks harmless but breaks whenever the
-// CLI is launched through a `node_modules/.bin` symlink (npm's shim, or pnpm's
-// via the .pnpm store): argv[1] is then the link while import.meta.url is the
-// realpath, so the comparison fails and the process exits 0 without running a
-// single check — silently vacuous CI (#67). Keeping the bin free of importable
-// exports means nothing needs to import it, so nothing needs guarding.
+// No entrypoint guard and no exports: `local/bare-bin` (eslint-rules/) enforces
+// both and explains why (#67).
 import { main } from '../cli.js';
 import { EXIT_INCONCLUSIVE, EXIT_USAGE, InconclusiveError } from '../outcome.js';
 

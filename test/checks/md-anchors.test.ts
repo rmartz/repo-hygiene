@@ -41,6 +41,20 @@ describe('collectAnchors', () => {
     expect(anchors).toEqual(new Set(['top', 'a-section', 'deeper-still']));
   });
 
+  it('drops an ATX closing # run and surrounding whitespace, but not a # inside the text', () => {
+    const anchors = collectAnchors(
+      '##   Closed  ##  \n\n# C# notes #\n\n#NotAHeading\n\n#######  Seven',
+    );
+    expect(anchors).toEqual(new Set(['closed', 'c-notes']));
+  });
+
+  it('parses a heading with a huge whitespace run in linear time', () => {
+    const start = performance.now();
+    const anchors = collectAnchors(`# a${' '.repeat(50_000)}b`);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(anchors.size).toBe(1);
+  });
+
   it('disambiguates duplicate headings with -1 / -2 suffixes', () => {
     const anchors = collectAnchors('## Setup\n\n## Setup\n\n## Setup');
     expect(anchors).toEqual(new Set(['setup', 'setup-1', 'setup-2']));

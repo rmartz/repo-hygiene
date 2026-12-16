@@ -2,11 +2,15 @@
 import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
 import importPlugin from 'eslint-plugin-import';
+import regexpPlugin from 'eslint-plugin-regexp';
+
+import { localPlugin } from './eslint-rules/index.ts';
 
 /**
- * Flat ESLint config for the standalone repo-hygiene package. The code-style
- * rules — promoted from CLAUDE.md prose to static enforcement — are kept intact
- * so they hold at every model tier instead of relying on a reviewer's eye.
+ * Flat ESLint config for the standalone repo-hygiene package. The repo's code
+ * conventions are enforced here rather than written down as prose, so they hold
+ * at every model tier instead of relying on a reviewer's eye. `local/*` rules
+ * are this repo's own (eslint-rules/); see "Preventing recurrence" in AGENTS.md.
  */
 
 const tsParserOptions = { sourceType: 'module', ecmaVersion: 2023 };
@@ -25,6 +29,9 @@ const STYLE_RULES = {
   '@typescript-eslint/consistent-type-imports': 'error',
   '@typescript-eslint/no-import-type-side-effects': 'error',
   '@typescript-eslint/no-inferrable-types': 'error',
+  // CodeQL flagged a polynomial-backtracking regex twice (#124, #150); catch
+  // the shape at lint time, before it reaches code scanning.
+  'regexp/no-super-linear-backtracking': 'error',
 };
 
 // "Prefer async/await over .then() chains", "No IIFEs", and "Named exports only —
@@ -45,7 +52,35 @@ const RESTRICTED_SYNTAX = [
     selector: 'ExportDefaultDeclaration',
     message: 'Named exports only — no default exports (CLAUDE.md).',
   },
+  {
+    selector: 'TSEnumDeclaration',
+    message:
+      'Use a string union or an `as const` array, not an enum. An internal-only set never serialized raw may disable this with a reason.',
+  },
 ];
+
+// Checks read through the resolved FileSet and shell out only through
+// boundedRun (docs/authoring-a-check.md).
+const CHILD_PROCESS = {
+  name: 'node:child_process',
+  message: 'Shell out through boundedRun (src/lib/bounded-subprocess.js), never child_process.',
+};
+const FS_READS = ['node:fs', 'node:fs/promises'].map((name) => ({
+  name,
+  importNames: ['readFile', 'readFileSync'],
+  message: 'A check reads files through ctx.files.read(path), the resolved FileSet.',
+}));
+
+// src/types.ts sits at the bottom of the import graph: it holds types only.
+const TYPES_ONLY_SYNTAX = [
+  'ImportDeclaration[importKind="value"]',
+  'VariableDeclaration',
+  'FunctionDeclaration',
+  'ClassDeclaration',
+].map((selector) => ({
+  selector: `Program > ${selector}, ExportNamedDeclaration > ${selector}`,
+  message: 'src/types.ts is type-only: put runtime code in another module.',
+}));
 
 // Tests additionally forbid Vitest's `test()` global — the repo uses describe/it.
 const TEST_RESTRICTED_SYNTAX = [
@@ -64,7 +99,7 @@ export default [
     // Package source — full rules.
     files: ['src/**/*.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
-    plugins: { '@typescript-eslint': tseslint, import: importPlugin },
+    plugins: { '@typescript-eslint': tseslint, import: importPlugin, regexp: regexpPlugin },
     settings: {
       'import/resolver': {
         typescript: { alwaysTryTypes: true, project: ['tsconfig.json'] },
@@ -78,13 +113,64 @@ export default [
       'import/no-cycle': ['error', { maxDepth: 1 }],
       ...STYLE_RULES,
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
+      'no-restricted-imports': [
+        'error',
+        { paths: [CHILD_PROCESS, { ...CHILD_PROCESS, name: 'child_process' }] },
+      ],
+    },
+  },
+  {
+    files: ['src/checks/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [CHILD_PROCESS, { ...CHILD_PROCESS, name: 'child_process' }, ...FS_READS] },
+      ],
+    },
+  },
+  {
+    // The baseline file is repo state the check owns and rewrites, not an
+    // in-scope path, so it is read from disk rather than the FileSet.
+    files: ['src/checks/file-caps-baseline.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [CHILD_PROCESS, { ...CHILD_PROCESS, name: 'child_process' }] },
+      ],
+    },
+  },
+  {
+    // The one sanctioned child_process import.
+    files: ['src/lib/bounded-subprocess.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: ['src/types.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX, ...TYPES_ONLY_SYNTAX],
+    },
+  },
+  {
+    files: ['src/bin/**/*.ts'],
+    plugins: { local: localPlugin },
+    rules: { 'local/bare-bin': 'error' },
+  },
+  {
+    // The local plugin itself: same style, Node globals, no repo-specific scopes.
+    files: ['eslint-rules/**/*.ts'],
+    languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
+    plugins: { '@typescript-eslint': tseslint, regexp: regexpPlugin },
+    rules: {
+      'max-lines': ['error', { max: 480 }],
+      ...STYLE_RULES,
+      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
     },
   },
   {
     // Tests — longer ceiling.
     files: ['test/**/*.ts', '**/*.test.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
-    plugins: { '@typescript-eslint': tseslint },
+    plugins: { '@typescript-eslint': tseslint, regexp: regexpPlugin },
     rules: {
       'max-lines': ['error', { max: 720 }],
       ...STYLE_RULES,
