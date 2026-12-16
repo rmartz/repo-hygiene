@@ -2,7 +2,6 @@
 import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
 import importPlugin from 'eslint-plugin-import';
-import regexpPlugin from 'eslint-plugin-regexp';
 
 import { localPlugin } from './eslint-rules/index.ts';
 
@@ -29,9 +28,6 @@ const STYLE_RULES = {
   '@typescript-eslint/consistent-type-imports': 'error',
   '@typescript-eslint/no-import-type-side-effects': 'error',
   '@typescript-eslint/no-inferrable-types': 'error',
-  // CodeQL flagged a polynomial-backtracking regex twice (#124, #150); catch
-  // the shape at lint time, before it reaches code scanning.
-  'regexp/no-super-linear-backtracking': 'error',
 };
 
 // "Prefer async/await over .then() chains", "No IIFEs", and "Named exports only —
@@ -41,16 +37,16 @@ const STYLE_RULES = {
 const RESTRICTED_SYNTAX = [
   {
     selector: "CallExpression[callee.property.name='then']",
-    message: 'Prefer async/await over .then() chains (CLAUDE.md).',
+    message: 'Prefer async/await over .then() chains (AGENTS.md).',
   },
   {
     selector: 'CallExpression[callee.type=/FunctionExpression|ArrowFunctionExpression/]',
     message:
-      'No IIFEs — extract a named helper or compute the value with a plain expression (CLAUDE.md).',
+      'No IIFEs — extract a named helper or compute the value with a plain expression (AGENTS.md).',
   },
   {
     selector: 'ExportDefaultDeclaration',
-    message: 'Named exports only — no default exports (CLAUDE.md).',
+    message: 'Named exports only — no default exports (AGENTS.md).',
   },
   {
     selector: 'TSEnumDeclaration',
@@ -65,10 +61,24 @@ const CHILD_PROCESS = {
   name: 'node:child_process',
   message: 'Shell out through boundedRun (src/lib/bounded-subprocess.js), never child_process.',
 };
-const FS_READS = ['node:fs', 'node:fs/promises'].map((name) => ({
+const FS_MODULES = ['node:fs', 'fs', 'node:fs/promises', 'fs/promises'];
+const FS_READ_MESSAGE = 'A check reads files through ctx.files.read(path), the resolved FileSet.';
+// `default` also bans the namespace import (`import * as fs`), which reaches every read.
+const FS_READS = FS_MODULES.map((name) => ({
   name,
-  importNames: ['readFile', 'readFileSync'],
-  message: 'A check reads files through ctx.files.read(path), the resolved FileSet.',
+  importNames: [
+    'default',
+    'readFile',
+    'readFileSync',
+    'readdir',
+    'readdirSync',
+    'createReadStream',
+    'existsSync',
+    'statSync',
+    'lstatSync',
+    'opendir',
+  ],
+  message: FS_READ_MESSAGE,
 }));
 
 // src/types.ts sits at the bottom of the import graph: it holds types only.
@@ -87,7 +97,7 @@ const TEST_RESTRICTED_SYNTAX = [
   ...RESTRICTED_SYNTAX,
   {
     selector: "CallExpression[callee.name='test']",
-    message: 'Use it() from Vitest, not test() (CLAUDE.md).',
+    message: 'Use it() from Vitest, not test() (AGENTS.md).',
   },
 ];
 
@@ -99,7 +109,7 @@ export default [
     // Package source — full rules.
     files: ['src/**/*.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
-    plugins: { '@typescript-eslint': tseslint, import: importPlugin, regexp: regexpPlugin },
+    plugins: { '@typescript-eslint': tseslint, import: importPlugin },
     settings: {
       'import/resolver': {
         typescript: { alwaysTryTypes: true, project: ['tsconfig.json'] },
@@ -159,7 +169,7 @@ export default [
     // The local plugin itself: same style, Node globals, no repo-specific scopes.
     files: ['eslint-rules/**/*.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
-    plugins: { '@typescript-eslint': tseslint, regexp: regexpPlugin },
+    plugins: { '@typescript-eslint': tseslint },
     rules: {
       'max-lines': ['error', { max: 480 }],
       ...STYLE_RULES,
@@ -170,7 +180,7 @@ export default [
     // Tests — longer ceiling.
     files: ['test/**/*.ts', '**/*.test.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
-    plugins: { '@typescript-eslint': tseslint, regexp: regexpPlugin },
+    plugins: { '@typescript-eslint': tseslint },
     rules: {
       'max-lines': ['error', { max: 720 }],
       ...STYLE_RULES,

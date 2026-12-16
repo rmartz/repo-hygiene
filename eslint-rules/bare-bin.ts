@@ -42,6 +42,11 @@ function isArgvScriptPath(node: TSESTree.MemberExpression): boolean {
  * realpath): the guard fails and the process exits 0 without running a single
  * check, so CI passes vacuously (#67). Logic that tests need belongs in a
  * library module such as `src/cli.ts`, so nothing has to import the bin.
+ *
+ * A custom rule rather than `no-restricted-syntax` entries: the selectors can
+ * ban the guard and the exports, but not require the `run()` call, and a rule
+ * gives each case its own message. `await run();` and `run().catch(…)` are
+ * reported too: the wrapper's shape is fixed so a reviewer can trust it at a glance.
  */
 export const bareBin = createRule({
   name: 'bare-bin',

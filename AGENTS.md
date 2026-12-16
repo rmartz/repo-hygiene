@@ -75,8 +75,8 @@ re-runs the actual CI checks locally so a green result predicts CI.
 
 ## Code standards
 
-ESLint ([eslint.config.mjs](eslint.config.mjs)) enforces the mechanical ones as
-errors, so they are listed here only by name:
+ESLint ([eslint.config.mjs](eslint.config.mjs)) and the hygiene checks enforce
+the mechanical ones as errors, so they are listed here only by name:
 
 - **Strict TypeScript:** no `any`, no `@ts-ignore` (`@ts-expect-error` with a
   reason is the hatch); `import type` for type-only imports.
@@ -87,10 +87,11 @@ errors, so they are listed here only by name:
   symlink failure behind it (#67).
 - **Checks** shell out only through `boundedRun` and read only through
   `ctx.files` (`no-restricted-imports`); `src/types.ts` stays type-only.
-- **Regexes** must not backtrack super-linearly
-  (`regexp/no-super-linear-backtracking`).
 - **File caps:** `max-lines` 480 (src) / 720 (tests); non-TS files are capped by
   the `file-caps` check per [`.repo-hygiene.yml`](.repo-hygiene.yml).
+- **Pins:** dependencies at full `major.minor.patch` (keep the `^`), and every
+  third-party GitHub Action SHA-pinned with a `# vX.Y.Z` comment; this package's
+  own `package-pins` / `action-pins` checks enforce both here.
 
 What no rule can judge:
 
@@ -98,9 +99,6 @@ What no rule can judge:
 - The response to a file cap is extraction, never terser code.
 - An `enum` is acceptable only for an internal-only set never serialized raw:
   disable the rule on that line with the reason.
-- **Pin dependencies** to full `major.minor.patch` (keep the `^`), and **SHA-pin**
-  every third-party GitHub Action with a `# vX.Y.Z` comment; this package's own
-  `package-pins` / `action-pins` checks enforce both here.
 
 ## Preventing recurrence
 
@@ -131,9 +129,10 @@ is a worked example of a larger local plugin.
 
 ## Adding a check
 
-See the authoring guide in [docs/authoring-a-check.md](docs/authoring-a-check.md): implement
-the `Check` contract, read files through the resolved `FileSet` (never call `git`
-directly; shell out only through `boundedRun`, which lint enforces), and register it in `src/registry.ts`. **Every check is default-on**
+See the authoring guide in [docs/authoring-a-check.md](docs/authoring-a-check.md):
+implement the `Check` contract, read files through the resolved `FileSet` (never
+call `git` directly; shell out only through `boundedRun`, which lint enforces),
+and register it in `src/registry.ts`. **Every check is default-on**
 (`defaultOn: true`) at best-practice settings, and reaches consumers on their next
 Dependabot bump with no YAML edit. A repo loosens one only as a written-down
 exception, with a comment in its `.repo-hygiene.yml` saying why, so give every

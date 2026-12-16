@@ -92,7 +92,8 @@ from `src/lib/bounded-subprocess.js` (a hard-timeout wrapper that kills the whol
 process group) — never `child_process` directly. Routing every subprocess through
 `boundedRun` is also what makes checks testable (step 5). ESLint's
 `no-restricted-imports` enforces both rules: `child_process` anywhere in `src/`
-but that wrapper, and `readFile` / `readFileSync` under `src/checks/`.
+but that wrapper, and `fs` reads (`readFile*`, `readdir*`, `existsSync`, `stat*`,
+a default or namespace import) under `src/checks/`.
 
 ## 3. Register it (`src/registry.ts`)
 

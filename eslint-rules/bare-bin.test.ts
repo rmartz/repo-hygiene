@@ -35,6 +35,15 @@ ruleTester.run('bare-bin', bareBin, {
       errors: [{ messageId: 'missingRun' }],
     },
     {
+      // Only the canonical `void run();` / `run();` shapes count.
+      code: `${RUN}await run();`,
+      errors: [{ messageId: 'missingRun' }],
+    },
+    {
+      code: `${RUN}run().catch(() => process.exit(2));`,
+      errors: [{ messageId: 'missingRun' }],
+    },
+    {
       code: `export ${RUN}void run();`,
       errors: [{ messageId: 'export' }],
     },

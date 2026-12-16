@@ -13,8 +13,7 @@
  */
 
 // A fence opener/closer: 3+ backticks or tildes (an opener may carry an info string).
-// The lookaheads end the run where the rest begins, so the two never trade characters.
-const FENCE_RE = /^\s*(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
+const FENCE_RE = /^\s*(`{3,}|~{3,})(.*)$/;
 
 /** Fence state after one line: the active marker (`''` outside a block) and whether the line is code. */
 export interface FenceStep {

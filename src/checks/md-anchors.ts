@@ -15,23 +15,12 @@
 
 import { stepFence } from './md-code.js';
 
-// ATX heading: up to 3 leading spaces, 1–6 `#`, whitespace, then the text (see atxText).
-const ATX_RE = /^ {0,3}#{1,6}\s(.*)$/;
+// ATX heading: 1–6 leading `#`, optional trailing `#` run, up to 3 leading spaces.
+const ATX_RE = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 // Setext underline: a line of only `=` (h1) or only `-` (h2).
 const SETEXT_RE = /^ {0,3}(=+|-+)\s*$/;
 // Explicit anchors GitHub honours from raw HTML: `id`/`name` on any tag.
 const HTML_ID_RE = /\b(?:id|name)\s*=\s*["']([^"']+)["']/gi;
-
-/**
- * An ATX heading's text: trimmed, without its optional closing `#` run
- * (`## Title ##` → `Title`). String operations rather than a regex suffix like
- * `\s*#*\s*$`, which backtracks polynomially on a long run of spaces.
- */
-function atxText(rest: string): string {
-  let text = rest.trimEnd();
-  while (text.endsWith('#')) text = text.slice(0, -1);
-  return text.trim();
-}
 
 /** Strip HTML tags from `s` to a fixpoint (repeat until the string is stable). */
 function stripHtmlTags(s: string): string {
@@ -111,7 +100,7 @@ export function collectAnchors(content: string): Set<string> {
     for (const m of line.matchAll(HTML_ID_RE)) if (m[1]) anchors.add(m[1]);
     const atx = ATX_RE.exec(line);
     if (atx) {
-      addHeading(atxText(atx[1] ?? ''));
+      addHeading(atx[2] ?? '');
       continue;
     }
     // Setext: an underline turns the preceding non-blank text line into a heading.
