@@ -10,6 +10,8 @@ ruleTester.run('bare-bin', bareBin, {
     // Reading the arguments themselves is fine; only argv[1] feeds a guard.
     `const args = process.argv.slice(2);\n${RUN}void run();`,
     `const first = process.argv[2];\n${RUN}void run();`,
+    // A local array named argv is not the process's.
+    `const argv = process.argv.slice(2);\nconst second = argv[1];\n${RUN}void run();`,
   ],
   invalid: [
     {
@@ -18,7 +20,7 @@ ruleTester.run('bare-bin', bareBin, {
       errors: [
         { messageId: 'missingRun' },
         { messageId: 'entrypointGuard', data: { what: 'import.meta' } },
-        { messageId: 'entrypointGuard', data: { what: 'process.argv[1]' } },
+        { messageId: 'entrypointGuard', data: { what: 'argv[1]' } },
       ],
     },
     {
@@ -33,6 +35,18 @@ ruleTester.run('bare-bin', bareBin, {
     {
       code: `${RUN}function start() { void run(); }\nstart();`,
       errors: [{ messageId: 'missingRun' }],
+    },
+    {
+      // An early exit on the script path is the same vacuous-pass trap.
+      code: `${RUN}if (process.argv.at(1)?.includes('x')) process.exit(0);\nvoid run();`,
+      errors: [{ messageId: 'entrypointGuard', data: { what: 'argv[1]' } }],
+    },
+    {
+      code: `import { argv } from 'node:process';\n${RUN}if (argv[1]) void run();`,
+      errors: [
+        { messageId: 'missingRun' },
+        { messageId: 'entrypointGuard', data: { what: 'argv[1]' } },
+      ],
     },
     {
       // Only the canonical `void run();` / `run();` shapes count.

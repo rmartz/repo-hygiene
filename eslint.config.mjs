@@ -3,7 +3,14 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
 import importPlugin from 'eslint-plugin-import';
 
-import { localPlugin } from './eslint-rules/index.ts';
+// The local plugin is TypeScript that Node loads by stripping types (Node >= 22.18).
+// Fail with the reason instead of an opaque syntax error on an older Node.
+if (!process.features.typescript) {
+  throw new Error(
+    `Linting repo-hygiene needs Node >= 22.18 (type stripping) to load eslint-rules/; this is ${process.version}.`,
+  );
+}
+const { localPlugin } = await import('./eslint-rules/index.ts');
 
 /**
  * Flat ESLint config for the standalone repo-hygiene package. The repo's code
@@ -30,8 +37,8 @@ const STYLE_RULES = {
   '@typescript-eslint/no-inferrable-types': 'error',
 };
 
-// "Prefer async/await over .then() chains", "No IIFEs", and "Named exports only —
-// no default exports". Core `no-restricted-syntax` selectors, so there is no
+// "Prefer async/await over .then() chains", "No IIFEs", "Named exports only —
+// no default exports", and unions over `enum`. Core `no-restricted-syntax` selectors, so there is no
 // plugin-compat risk. Config files are globally ignored, so tsup / eslint /
 // vitest configs keep their required default export.
 const RESTRICTED_SYNTAX = [
@@ -61,36 +68,36 @@ const CHILD_PROCESS = {
   name: 'node:child_process',
   message: 'Shell out through boundedRun (src/lib/bounded-subprocess.js), never child_process.',
 };
-const FS_MODULES = ['node:fs', 'fs', 'node:fs/promises', 'fs/promises'];
 const FS_READ_MESSAGE = 'A check reads files through ctx.files.read(path), the resolved FileSet.';
-// `default` also bans the namespace import (`import * as fs`), which reaches every read.
-const FS_READS = FS_MODULES.map((name) => ({
-  name,
-  importNames: [
-    'default',
-    'readFile',
-    'readFileSync',
-    'readdir',
-    'readdirSync',
-    'createReadStream',
-    'existsSync',
-    'statSync',
-    'lstatSync',
-    'opendir',
-  ],
+// An allowlist, so a read API nobody thought to list can't slip through: a
+// check may only create and clean up temp files.
+const FS_READS = [
+  ...['node:fs', 'fs'].map((name) => ({ name, message: FS_READ_MESSAGE })),
+  ...['node:fs/promises', 'fs/promises'].map((name) => ({
+    name,
+    allowImportNames: ['mkdtemp', 'rm', 'writeFile'],
+    message: FS_READ_MESSAGE,
+  })),
+];
+// A dynamic `import('node:fs')` would sidestep no-restricted-imports.
+const FS_DYNAMIC_IMPORT = {
+  selector: 'ImportExpression[source.value=/^(node:)?fs($|\\u002F)/]',
   message: FS_READ_MESSAGE,
-}));
+};
 
 // src/types.ts sits at the bottom of the import graph: it holds types only.
+const TYPES_ONLY_MESSAGE = 'src/types.ts is type-only: put runtime code in another module.';
 const TYPES_ONLY_SYNTAX = [
-  'ImportDeclaration[importKind="value"]',
-  'VariableDeclaration',
-  'FunctionDeclaration',
-  'ClassDeclaration',
-].map((selector) => ({
-  selector: `Program > ${selector}, ExportNamedDeclaration > ${selector}`,
-  message: 'src/types.ts is type-only: put runtime code in another module.',
-}));
+  ...[
+    'ImportDeclaration[importKind="value"]',
+    'VariableDeclaration[declare!=true]',
+    'FunctionDeclaration',
+    'ClassDeclaration',
+    'ExpressionStatement',
+  ].map((selector) => `Program > ${selector}, ExportNamedDeclaration > ${selector}`),
+  'ExportAllDeclaration[exportKind="value"]',
+  'ExportNamedDeclaration[source][exportKind="value"]',
+].map((selector) => ({ selector, message: TYPES_ONLY_MESSAGE }));
 
 // Tests additionally forbid Vitest's `test()` global — the repo uses describe/it.
 const TEST_RESTRICTED_SYNTAX = [
@@ -136,6 +143,7 @@ export default [
         'error',
         { paths: [CHILD_PROCESS, { ...CHILD_PROCESS, name: 'child_process' }, ...FS_READS] },
       ],
+      'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX, FS_DYNAMIC_IMPORT],
     },
   },
   {
@@ -166,7 +174,7 @@ export default [
     rules: { 'local/bare-bin': 'error' },
   },
   {
-    // The local plugin itself: same style, Node globals, no repo-specific scopes.
+    // The local plugin itself: same style, none of the src/ scopes.
     files: ['eslint-rules/**/*.ts'],
     languageOptions: { parser: tsparser, parserOptions: tsParserOptions },
     plugins: { '@typescript-eslint': tseslint },

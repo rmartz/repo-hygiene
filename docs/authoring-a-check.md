@@ -91,9 +91,9 @@ If a check must shell out for something discovery does not cover, use `boundedRu
 from `src/lib/bounded-subprocess.js` (a hard-timeout wrapper that kills the whole
 process group) — never `child_process` directly. Routing every subprocess through
 `boundedRun` is also what makes checks testable (step 5). ESLint's
-`no-restricted-imports` enforces both rules: `child_process` anywhere in `src/`
-but that wrapper, and `fs` reads (`readFile*`, `readdir*`, `existsSync`, `stat*`,
-a default or namespace import) under `src/checks/`.
+`no-restricted-imports` enforces both: `child_process` outside that wrapper, and
+any `fs` import under `src/checks/` beyond the temp-file helpers (`FS_READS` in
+`eslint.config.mjs`).
 
 ## 3. Register it (`src/registry.ts`)
 
