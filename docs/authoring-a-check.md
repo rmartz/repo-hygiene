@@ -90,7 +90,10 @@ it). Reach for those instead of a fresh `git` call.
 If a check must shell out for something discovery does not cover, use `boundedRun`
 from `src/lib/bounded-subprocess.js` (a hard-timeout wrapper that kills the whole
 process group) — never `child_process` directly. Routing every subprocess through
-`boundedRun` is also what makes checks testable (step 5).
+`boundedRun` is also what makes checks testable (step 5). Lint rejects a direct
+import of `child_process` outside that wrapper, and of any `fs` API under
+`src/checks/` beyond the temp-file helpers (`FS_READS` in `eslint.config.mjs`;
+the file-caps baseline loader is the one exception).
 
 ## 3. Register it (`src/registry.ts`)
 

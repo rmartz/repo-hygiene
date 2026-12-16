@@ -63,8 +63,8 @@ separate concern from managing this one.)
 ```bash
 pnpm install                                   # deps (run in each worktree first)
 pnpm run build                                 # tsup → dist (ESM + d.ts)
-pnpm run typecheck                             # tsc --noEmit
-pnpm run lint                                  # eslint (incl. max-lines caps)
+pnpm run typecheck                             # tsc --noEmit (src + eslint-rules)
+pnpm run lint                                  # eslint (incl. max-lines caps); Node >= 22.18
 pnpm run format:check                          # prettier --check
 pnpm run test                                  # vitest
 node dist/bin/repo-hygiene.js --check          # run this repo's own hygiene checks
@@ -75,34 +75,65 @@ re-runs the actual CI checks locally so a green result predicts CI.
 
 ## Code standards
 
-Most are enforced by eslint / the hygiene checks; the intent:
+ESLint ([eslint.config.mjs](eslint.config.mjs)) and the hygiene checks enforce
+the mechanical ones as errors, so they are listed here only by name:
 
-- **Strict TypeScript.** No `any`, no `@ts-ignore` (use `@ts-expect-error` with a
-  reason). Favor type inference; explicit generic args are a smell.
-- **Named exports only**; no default exports. No IIFEs. Prefer `async/await` over
-  `.then()`.
-- **Bins stay bare.** A file under `src/bin/` is a wrapper that always calls
-  `run()`. Never gate it behind an `import.meta.url === argv[1]` comparison: when
-  the CLI is launched through a `node_modules/.bin` symlink (npm's shim, or
-  pnpm's via the `.pnpm` store) `argv[1]` is the link and `import.meta.url` is
-  the realpath, so the guard fails and the process exits 0 without running a
-  single check — silently vacuous CI (#67). Keep the logic in a library module
-  (`src/cli.ts`) so tests import that, and nothing needs to import the bin.
-- **Value sets:** default to a structural string union or `as const` array over an
-  `enum` (reserve `enum` for internal-only sets never serialized raw).
-- **File caps:** `max-lines` 480 (src) / 720 (tests) via eslint; non-TS files are
-  capped by the `file-caps` check per [`.repo-hygiene.yml`](.repo-hygiene.yml).
-  The response to a cap is extraction, never terser code.
-- **Pin dependencies** to full `major.minor.patch` (keep the `^`), and **SHA-pin**
-  every third-party GitHub Action with a `# vX.Y.Z` comment — both dogfooded by
-  this package's own `package-pins` / `action-pins` checks.
+- **Strict TypeScript:** no `any`, no `@ts-ignore` (`@ts-expect-error` with a
+  reason is the hatch); `import type` for type-only imports.
+- **Shape:** named exports only, no IIFEs, `async/await` over `.then()`, `it()`
+  not `test()` in specs, unions or `as const` arrays over `enum`.
+- **Bins stay bare** (`local/bare-bin`): a file under `src/bin/` calls `run()`
+  unconditionally and exports nothing; the rule's doc comment explains the
+  symlink failure behind it (#67).
+- **Checks** shell out only through `boundedRun`, and import no `fs` read API
+  (they read through `ctx.files`; the file-caps baseline loader is the commented
+  exception); `src/types.ts` stays type-only.
+- **File caps:** `max-lines` 480 (src) / 720 (tests); non-TS files are capped by
+  the `file-caps` check per [`.repo-hygiene.yml`](.repo-hygiene.yml).
+- **Pins:** dependencies at full `major.minor.patch` (keep the `^`), and every
+  third-party GitHub Action SHA-pinned with a `# vX.Y.Z` comment; this package's
+  own `package-pins` / `action-pins` checks enforce both here.
+
+What no rule can judge:
+
+- Favor type inference; explicit generic args are a smell.
+- The response to a file cap is extraction, never terser code.
+- An `enum` is acceptable only for an internal-only set never serialized raw:
+  disable the rule on that line with the reason.
+
+## Preventing recurrence
+
+A real review finding (from a person, a bot, a self-review or a CI failure) is
+two tasks: fix this instance, then stop the next one. For the second, take the
+first rung below that can reliably catch the mistake:
+
+1. **Design it out.** Change a type, an API or the control flow so the mistake
+   cannot be written.
+2. **Enable an existing rule.** A compiler option, a core / typescript-eslint /
+   installed-plugin rule, or a `no-restricted-syntax` / `no-restricted-imports`
+   entry whose message names the right move.
+3. **Write a custom rule** in the local plugin, [eslint-rules/](eslint-rules/AGENTS.md).
+   Strongly favored whenever a rule could tell the wrong form from the right one
+   and no existing rule does; a rule and its spec cost about what the prose would,
+   and then keep working for free.
+4. **Add another check or test** for what ESLint can't see: a test that pins the
+   behavior, or a repo-hygiene check for files outside source code.
+5. **Write it down**, here or in `docs/`, only for judgment that resists encoding.
+
+A one-off slip no rule could reliably catch needs only the fix; say so in the
+triage. A new rule lands as an error with every existing violation fixed, never as
+a warning; a large backlog goes to an issue carrying the ready rule. When a rule
+replaces prose, cut the prose to a pointer at the rule. Record the rung with the
+finding's triage (`Prevention: added local/<rule>`, `proposed in #N`, or
+`none, one-off: <reason>`). [rmartz/personal-budget#766](https://github.com/rmartz/personal-budget/pull/766)
+is a worked example of a larger local plugin.
 
 ## Adding a check
 
-See the authoring guide in [docs/authoring-a-check.md](docs/authoring-a-check.md): implement
-the `Check` contract, read files through the resolved `FileSet` (never call `git`
-directly — use `boundedRun` from `src/lib/bounded-subprocess.js` if you must shell
-out), and register it in `src/registry.ts`. **Every check is default-on**
+See the authoring guide in [docs/authoring-a-check.md](docs/authoring-a-check.md):
+implement the `Check` contract, read files through the resolved `FileSet` (never
+call `git` directly; shell out only through `boundedRun`, which lint enforces),
+and register it in `src/registry.ts`. **Every check is default-on**
 (`defaultOn: true`) at best-practice settings, and reaches consumers on their next
 Dependabot bump with no YAML edit. A repo loosens one only as a written-down
 exception, with a comment in its `.repo-hygiene.yml` saying why, so give every

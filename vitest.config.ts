@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 // discovery list to fall out of sync with the files on disk.
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.ts', 'eslint-rules/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

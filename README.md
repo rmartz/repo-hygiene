@@ -86,7 +86,8 @@ the [consumer guide](docs/consuming.md) for the full reference.
 
 ## Requirements
 
-- Node.js >= 20.11
+- Node.js >= 20.11 to run the CLI; >= 22.18 to develop it (ESLint loads the
+  local plugin in `eslint-rules/` as TypeScript, through Node's type stripping)
 - pnpm 9 (pinned via `packageManager`)
 
 Consuming repos need neither — the Action runs the published CLI on a
